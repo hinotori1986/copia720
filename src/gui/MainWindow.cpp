@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 
 #include "DeviceDialog.h"
+#include "BadgePill.h"
 #include "DiskButton.h"
 #include "ExplorerDialog.h"
 #include "FloppyWorker.h"
@@ -201,8 +202,9 @@ QWidget *MainWindow::buildHeader() {
         "color: #c9d9ec; font-size: 12px; font-weight: 500;");
 
     // Estilo común de las pastillas.
-    auto makePill = [this](const QString &text, int minW) {
-        auto *b = new QPushButton(text);
+    auto makePill = [this](const QString &text, int minW,
+                           const QString &badge = QString()) {
+        auto *b = new BadgePill(text, badge);
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         b->setMinimumWidth(minW);
@@ -245,9 +247,9 @@ QWidget *MainWindow::buildHeader() {
     lblFmt->setFixedWidth(80);
     fmtRow->addWidget(lblFmt);
 
-    pill360_  = makePill(tr("360 KB"), 90);
-    pill720_  = makePill(tr("720 KB"), 90);
-    pill1440_ = makePill(tr("1.44 MB"), 95);
+    pill360_  = makePill(tr("360 KB"), 104, QStringLiteral("MSX"));
+    pill720_  = makePill(tr("720 KB"), 104, QStringLiteral("MSX"));
+    pill1440_ = makePill(tr("1.44 MB"), 110, QStringLiteral("PC"));
     fmtRow->addWidget(pill360_);
     fmtRow->addWidget(pill720_);
     fmtRow->addWidget(pill1440_);
