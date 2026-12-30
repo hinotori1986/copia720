@@ -11,6 +11,8 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -70,6 +72,10 @@ const FloppyGeometry &MainWindow::currentGeom() const {
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     setWindowTitle(QStringLiteral("COPIA720 — disquetes de 3½"));
+
+    // --- menú Opciones ---
+    auto *opts = menuBar()->addMenu(tr("&Opciones"));
+    opts->addAction(tr("Preferencias…"), this, &MainWindow::showPreferences);
 
     // --- menú Ayuda ---
     auto *help = menuBar()->addMenu(tr("A&yuda"));
@@ -298,46 +304,8 @@ QWidget *MainWindow::buildHeader() {
     fmtRow->addWidget(pill1440_);
     fmtRow->addStretch(1);
     outer->addLayout(fmtRow);
-
-    // Fila 3: skin (fondo decorativo). Desplegable con los skins internos.
-    auto *skinRow = new QHBoxLayout;
-    skinRow->setSpacing(8);
-    auto *lblSkin = new QLabel(tr("Fondo"));
-    lblSkin->setStyleSheet(lblStyle);
-    lblSkin->setFixedWidth(80);
-    skinRow->addWidget(lblSkin);
-
-    auto *skinPick = new QComboBox;
-    for (const auto &s : SkinBackground::available())
-        skinPick->addItem(s.label, s.id);
-    skinPick->setCursor(Qt::PointingHandCursor);
-    skinPick->setMinimumHeight(30);
-    skinPick->setStyleSheet(QStringLiteral(
-        "QComboBox { border: 2px solid rgba(255,255,255,0.6);"
-        "  border-radius: 8px; background: rgba(255,255,255,0.12);"
-        "  color: white; font-size: 12px; font-weight: bold;"
-        "  padding: 2px 10px; }"
-        "QComboBox:hover { border-color: white; }"
-        "QComboBox::drop-down { border: none; width: 22px; }"
-        "QComboBox QAbstractItemView { background: #264f78; color: white;"
-        "  selection-background-color: #f2b705; selection-color: #264f78; }"));
-    // Sincronizar con el combo oculto en ambos sentidos.
-    connect(skinPick,
-            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
-            this, [this](int i){
-                if (skinCombo_ && skinCombo_->currentIndex() != i)
-                    skinCombo_->setCurrentIndex(i);
-            });
-    connect(skinCombo_,
-            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
-            this, [skinPick](int i){
-                if (skinPick->currentIndex() != i)
-                    skinPick->setCurrentIndex(i);
-            });
-    skinPick->setCurrentIndex(skinCombo_ ? skinCombo_->currentIndex() : 0);
-    skinRow->addWidget(skinPick);
-    skinRow->addStretch(1);
-    outer->addLayout(skinRow);
+    // El fondo (skin) se elige en Opciones → Preferencias…, no aquí, para no
+    // recargar la cabecera.
 
     // Conexiones: cada pastilla actualiza el combo oculto correspondiente.
     connect(pillFdc_, &QPushButton::clicked, this, [this]{
@@ -723,6 +691,61 @@ void MainWindow::onFormatFloppy() {
     else
         QMessageBox::warning(this, tr("Formatear"),
                              tr("No se completó: %1").arg(dlg.resultMessage()));
+}
+
+// ---------------------------------------------------------------------------
+// Opciones → Preferencias (elegir el fondo / skin)
+// ---------------------------------------------------------------------------
+
+void MainWindow::showPreferences() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Preferencias"));
+
+    auto *form = new QFormLayout(&dlg);
+    form->setContentsMargins(20, 20, 20, 16);
+    form->setSpacing(12);
+
+    auto *intro = new QLabel(tr("Elige el fondo de la ventana. Son fondos "
+                                "internos; no se cargan imágenes externas."));
+    intro->setWordWrap(true);
+    form->addRow(intro);
+
+    auto *pick = new QComboBox(&dlg);
+    for (const auto &s : SkinBackground::available())
+        pick->addItem(s.label, s.id);
+    // Partir del skin actual.
+    if (skinCombo_) {
+        int idx = skinCombo_->currentIndex();
+        pick->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    form->addRow(tr("Fondo:"), pick);
+
+    // Vista previa en vivo: al cambiar el desplegable se aplica al momento,
+    // para que se vea el efecto sin cerrar el diálogo.
+    QString original = skinCombo_ ? skinCombo_->currentData().toString()
+                                  : QStringLiteral("clasico");
+    connect(pick,
+            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+            this, [this, pick](int){
+                if (skinBg_)
+                    skinBg_->setSkin(pick->currentData().toString());
+            });
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+    if (dlg.exec() == QDialog::Accepted) {
+        // Confirmar: fijar el combo oculto (dispara persistencia) al elegido.
+        if (skinCombo_)
+            skinCombo_->setCurrentIndex(pick->currentIndex());
+    } else {
+        // Cancelar: restaurar el fondo que había antes de abrir el diálogo.
+        if (skinBg_)
+            skinBg_->setSkin(original);
+    }
 }
 
 // ---------------------------------------------------------------------------

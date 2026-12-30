@@ -35,6 +35,7 @@ private slots:
     void onFormatFloppy();            // formatear
 
     void onBackendChanged();          // cambia FDC / Greaseweazle
+    void showPreferences();           // Opciones → Preferencias (elegir fondo)
     void showToolsCheck();            // Ayuda → Comprobar herramientas
     void showHowTo();                 // Ayuda → Cómo empezar
     void showAbout();                 // Ayuda → Acerca de
