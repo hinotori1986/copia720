@@ -13,4 +13,11 @@
   <qresource prefix="/app">
     <file alias="icono.svg">icono.svg</file>
   </qresource>
+  <qresource prefix="/skins">
+    <file alias="castillo.png">skin_castillo.png</file>
+    <file alias="espacial.png">skin_espacial.png</file>
+    <file alias="artico.png">skin_artico.png</file>
+    <file alias="mazmorra.png">skin_mazmorra.png</file>
+    <file alias="synthwave.png">skin_synthwave.png</file>
+  </qresource>
 </RCC>

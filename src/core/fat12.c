@@ -144,6 +144,39 @@ static int parse_dir_entries(const Fat12Image *img, const uint8_t *raw,
         if (strcmp(fname, ".") == 0 || strcmp(fname, "..") == 0)
             continue;           /* entradas administrativas */
 
+        /* Ocultar carpetas/archivos de sistema que Windows y macOS siembran
+         * en el disquete y que no interesan al usuario de MSX/PC. Se comparan
+         * contra el nombre corto 8.3 (en mayúsculas), tal como aparece en FAT.
+         * Sólo se ocultan cuando el atributo "oculto" o "sistema" está puesto,
+         * para no esconder por error un archivo legítimo del usuario que se
+         * llamara igual. */
+        if (attr & (0x02 | 0x04)) {   /* 0x02 oculto, 0x04 sistema */
+            char base[13];
+            if (fext[0])
+                snprintf(base, sizeof base, "%s.%s", fname, fext);
+            else
+                snprintf(base, sizeof base, "%s", fname);
+            static const char *sys_names[] = {
+                "SYSTEM~1",   /* System Volume Information */
+                "RECYCLER",   /* papelera NT antigua */
+                "RECYCL~1",
+                "$RECYCLE.BIN",
+                "$RECYC~1",
+                "FOUND.000",  /* chkdsk */
+                "FOUND.001",
+                "FSEVEN~1",   /* .fseventsd (macOS) */
+                ".TRASHES",
+                ".SPOTL~1",   /* .Spotlight-V100 (macOS) */
+                ".FSEVE~1",
+                NULL
+            };
+            int is_sys = 0;
+            for (const char **s = sys_names; *s; ++s)
+                if (strcmp(base, *s) == 0) { is_sys = 1; break; }
+            if (is_sys)
+                continue;
+        }
+
         if (n == cap) {
             size_t nc = cap ? cap * 2 : 16;
             Fat12Entry *tmp = realloc(list, nc * sizeof *tmp);

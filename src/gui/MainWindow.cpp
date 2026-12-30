@@ -7,6 +7,7 @@
 #include "ExplorerDialog.h"
 #include "FloppyWorker.h"
 #include "ProgressDialog.h"
+#include "SkinBackground.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -23,7 +24,9 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSettings>
+#include <QShowEvent>
 #include <QSvgRenderer>
 #include <QVBoxLayout>
 
@@ -75,10 +78,26 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     help->addSeparator();
     help->addAction(tr("Acerca de COPIA720"), this, &MainWindow::showAbout);
 
-    auto *central = new QWidget;
+    // El widget central es el fondo con skin: pinta la imagen elegida y aloja
+    // la cabecera y los iconos encima.
+    skinBg_ = new SkinBackground;
+    auto *central = skinBg_;
     auto *lay = new QVBoxLayout(central);
     lay->setSpacing(14);
     lay->setContentsMargins(24, 24, 24, 24);
+
+    // Combo oculto que guarda el skin elegido (la lista visible lo actualiza).
+    skinCombo_ = new QComboBox;
+    for (const auto &s : SkinBackground::available())
+        skinCombo_->addItem(s.label, s.id);
+    skinCombo_->setVisible(false);
+    connect(skinCombo_,
+            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+            this, [this](int){
+                if (skinBg_)
+                    skinBg_->setSkin(skinCombo_->currentData().toString());
+                saveSettings();
+            });
 
     // Combos ocultos: mantienen la lógica de selección (currentBackend /
     // currentGeom leen de ellos). La interfaz visible son las pastillas de
@@ -98,7 +117,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     formatCombo_->setVisible(false);
 
     // Cabecera azul con título y pastillas.
-    lay->addWidget(buildHeader());
+    headerWidget_ = buildHeader();
+    lay->addWidget(headerWidget_);
 
     // --- botones de acción (disquetes) ---
     auto *btnGrid = new QGridLayout;
@@ -150,6 +170,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     loadSettings();       // recuperar backend y formato elegidos la última vez
     onBackendChanged();   // ajustar avisos iniciales
     refreshPills();
+}
+
+// El skin debe pintarse por debajo de la cabecera azul. Calculamos a qué
+// altura termina ésta (margen superior del layout + alto real de la cabecera)
+// y se lo pasamos al fondo.
+void MainWindow::updateSkinInset() {
+    if (!skinBg_ || !headerWidget_)
+        return;
+    // y del borde inferior de la cabecera dentro del widget central.
+    int bottom = headerWidget_->geometry().bottom();
+    if (bottom <= 0)
+        bottom = headerWidget_->sizeHint().height() + 24;
+    skinBg_->setTopInset(bottom);
+}
+
+void MainWindow::resizeEvent(QResizeEvent *e) {
+    QMainWindow::resizeEvent(e);
+    updateSkinInset();
+}
+
+void MainWindow::showEvent(QShowEvent *e) {
+    QMainWindow::showEvent(e);
+    updateSkinInset();
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +299,46 @@ QWidget *MainWindow::buildHeader() {
     fmtRow->addStretch(1);
     outer->addLayout(fmtRow);
 
+    // Fila 3: skin (fondo decorativo). Desplegable con los skins internos.
+    auto *skinRow = new QHBoxLayout;
+    skinRow->setSpacing(8);
+    auto *lblSkin = new QLabel(tr("Fondo"));
+    lblSkin->setStyleSheet(lblStyle);
+    lblSkin->setFixedWidth(80);
+    skinRow->addWidget(lblSkin);
+
+    auto *skinPick = new QComboBox;
+    for (const auto &s : SkinBackground::available())
+        skinPick->addItem(s.label, s.id);
+    skinPick->setCursor(Qt::PointingHandCursor);
+    skinPick->setMinimumHeight(30);
+    skinPick->setStyleSheet(QStringLiteral(
+        "QComboBox { border: 2px solid rgba(255,255,255,0.6);"
+        "  border-radius: 8px; background: rgba(255,255,255,0.12);"
+        "  color: white; font-size: 12px; font-weight: bold;"
+        "  padding: 2px 10px; }"
+        "QComboBox:hover { border-color: white; }"
+        "QComboBox::drop-down { border: none; width: 22px; }"
+        "QComboBox QAbstractItemView { background: #264f78; color: white;"
+        "  selection-background-color: #f2b705; selection-color: #264f78; }"));
+    // Sincronizar con el combo oculto en ambos sentidos.
+    connect(skinPick,
+            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+            this, [this](int i){
+                if (skinCombo_ && skinCombo_->currentIndex() != i)
+                    skinCombo_->setCurrentIndex(i);
+            });
+    connect(skinCombo_,
+            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+            this, [skinPick](int i){
+                if (skinPick->currentIndex() != i)
+                    skinPick->setCurrentIndex(i);
+            });
+    skinPick->setCurrentIndex(skinCombo_ ? skinCombo_->currentIndex() : 0);
+    skinRow->addWidget(skinPick);
+    skinRow->addStretch(1);
+    outer->addLayout(skinRow);
+
     // Conexiones: cada pastilla actualiza el combo oculto correspondiente.
     connect(pillFdc_, &QPushButton::clicked, this, [this]{
         backendCombo_->setCurrentIndex(0); refreshPills(); saveSettings();
@@ -295,6 +378,8 @@ void MainWindow::saveSettings() {
     QSettings s;
     s.setValue(QStringLiteral("backend"), backendCombo_->currentIndex());
     s.setValue(QStringLiteral("format"), formatCombo_->currentIndex());
+    if (skinCombo_)
+        s.setValue(QStringLiteral("skin"), skinCombo_->currentData().toString());
 }
 
 void MainWindow::loadSettings() {
@@ -305,6 +390,16 @@ void MainWindow::loadSettings() {
         backendCombo_->setCurrentIndex(b);
     if (f >= 0 && f < formatCombo_->count())
         formatCombo_->setCurrentIndex(f);
+
+    // Skin elegido la última vez (por defecto, el clásico sin fondo).
+    if (skinCombo_) {
+        QString skin = s.value(QStringLiteral("skin"),
+                               QStringLiteral("clasico")).toString();
+        int idx = skinCombo_->findData(skin);
+        skinCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+        if (skinBg_)
+            skinBg_->setSkin(skinCombo_->currentData().toString());
+    }
 }
 
 // ---------------------------------------------------------------------------

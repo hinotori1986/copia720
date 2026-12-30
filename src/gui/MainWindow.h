@@ -21,6 +21,7 @@ extern "C" {
 
 class QLabel;
 class QComboBox;
+class SkinBackground;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -45,6 +46,8 @@ private:
 
     /* Construye la cabecera azul con el título y las pastillas de selección. */
     QWidget *buildHeader();
+    /* Ajusta el margen superior del fondo (skin) a la altura de la cabecera. */
+    void updateSkinInset();
     /* Refresca el aspecto "on/off" de las pastillas según los combos ocultos. */
     void refreshPills();
     /* Persistencia de las opciones elegidas (disquetera y formato). */
@@ -53,6 +56,14 @@ private:
 
     QComboBox *backendCombo_ = nullptr;   // lógica (oculto)
     QComboBox *formatCombo_ = nullptr;     // lógica (oculto)
+    QComboBox *skinCombo_ = nullptr;       // selector de skin visible
+
+    SkinBackground *skinBg_ = nullptr;     // fondo decorativo del área central
+    QWidget *headerWidget_ = nullptr;      // cabecera azul (para medir su alto)
+
+protected:
+    void resizeEvent(class QResizeEvent *e) override;
+    void showEvent(class QShowEvent *e) override;
 
     // Pastillas visibles de la cabecera.
     class QPushButton *pillFdc_ = nullptr;
